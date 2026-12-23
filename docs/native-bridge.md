@@ -68,8 +68,8 @@ const result = await window.flutter_inappwebview.callHandler("appInfo");
 | `measureLocation` | 없음 | 아래 「measureLocation」 | 출퇴근 탭 지도와 출근 · 퇴근 판정. 앱 안에서는 `navigator.geolocation` 대신 이것을 쓴다(계획 결정 8) |
 | `deviceId` | 없음 | `{ deviceId: "<64자 소문자 16진수>" }` | 웹 로그인이 쿠키 UUID 대신 쓰는 기기 식별자(계획 결정 9). 앱은 기기 고유값(Android `ANDROID_ID` · iOS `identifierForVendor`)에 앞말 `whale-staff-device:`를 붙여 SHA-256 으로 바꾼 값만 넘기고 원래 값은 앱 밖으로 내보내지 않는다. 앱을 다시 깔아도 대체로 같다(Android 8 이상은 서명 키 · 사용자별로 정해져 공장 초기화 전까지 같고, 7 이하는 기기 · 사용자 하나에 하나. Play 앱 서명을 쓰면 Play 서명 키 기준이라 로컬 서명 빌드와 값이 다르다. iOS 는 같은 회사 앱이 하나라도 남아 있으면). 못 읽으면 `failed` — 웹은 지금처럼 쿠키 UUID 를 쓴다. Android 는 웹뷰가 문서 시작 스크립트(`DOCUMENT_START_SCRIPT`)를 지원해 브리지를 맨 위 화면에 네이티브로 한정할 수 있을 때만 넘기고, 아니면 `failed` |
 | `pushPermission` | 없음 | `{ status }` — 아래 「푸시」 | 지금 알림 권한. 묻지 않는다 |
-| `requestPushPermission` | 없음 | `{ status }` | 아직 정하지 않았으면 OS 알림 권한 창을 띄우고 고른 결과를 돌려준다. 이미 정했으면 창 없이 지금 값. **웹은 `timeoutMs: 60_000`** 으로 기다린다(앱은 55초에 `failed`) |
-| `pushToken` | 없음 | `{ status, token }` | 이 기기의 FCM 토큰. 권한이 `granted` · `provisional` 이 아니면 묻지 않고 `token: null`. 토큰을 8초 안에 못 받으면 `failed` |
+| `requestPushPermission` | 없음 | `{ status }` | 아직 정하지 않았으면 OS 알림 권한 창을 띄우고 고른 결과를 돌려준다. 이미 허용했거나 다시 물을 수 없으면(`deniedPermanently` · iOS 거절) 창 없이 지금 값. Android 13+ 에서 한 번만 거절한 상태(`denied`)는 창이 다시 뜬다. **웹은 `timeoutMs: 60_000`** 으로 기다린다(앱은 55초에 `failed`) |
+| `pushToken` | 없음 | `{ status, token }` | 이 기기의 FCM 토큰. 권한이 `granted` · `provisional` 이 아니면 묻지 않고 `token: null`. 토큰을 8초 안에 못 받으면 `failed`. Android 는 웹뷰가 문서 시작 스크립트(`DOCUMENT_START_SCRIPT`)를 지원할 때만 넘기고, 아니면 늘 `failed`(`deviceId` 와 같다) |
 | `pullToRefresh` | 참 · 거짓 하나 | `null` | **앱 안쪽용 — 웹 화면은 부르지 않는다.** 앱이 페이지 시작 때 심는 스크립트가, 서명 패드처럼 `touch-action: none`인 곳을 누르는 동안 앱의 당겨서 새로고침을 끄고(`false`) 손을 떼면 켠다(`true`). 인자가 참 · 거짓이 아니면 `failed` |
 
 ### measureLocation

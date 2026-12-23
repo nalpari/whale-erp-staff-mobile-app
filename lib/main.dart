@@ -486,6 +486,9 @@ class _WebScreenState extends State<WebScreen> {
       _pendingPush = target;
       return;
     }
+    // 「연결할 수 없습니다」 화면이 떠 있으면 걷는다 — 안 걷으면 페이지는 열려도 오류 화면이 계속 덮는다(PR #11 재영 리뷰).
+    // 다시 실패하면 onReceivedError 가 또 켠다.
+    if (_failed) setState(() => _failed = false);
     controller.loadUrl(urlRequest: URLRequest(url: WebUri(target.toString())));
   }
 
