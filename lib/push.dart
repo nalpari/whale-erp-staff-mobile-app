@@ -135,14 +135,19 @@ Future<String?> readFcmToken() async {
   return messaging.getToken();
 }
 
-/// 디버그 빌드에서만 FCM 토큰을 로그에 찍는다. Firebase 콘솔 「테스트 메시지 전송」에 넣어 수신을 확인하는 용도다.
-/// 릴리스 빌드에서는 아무것도 하지 않는다(토큰은 웹이 브리지 `pushToken` 으로 받는다).
+/// 디버그 · 프로필 빌드에서만 알림 권한을 묻고 FCM 토큰을 로그에 찍는다. Firebase 콘솔 「테스트 메시지 전송」으로 수신을
+/// 확인하는 용도다(웹이 아직 권한을 묻지 않아, 묻지 않으면 iOS 는 알림을 보이지 않는다).
+/// 릴리스(스토어) 빌드에서는 아무것도 하지 않는다(권한은 웹이 `requestPushPermission`, 토큰은 `pushToken` 으로 받는다).
 void logPushTokenInDebug() {
-  if (!kDebugMode) return;
-  readFcmToken().then(
-    (token) => debugPrint('[push] FCM 토큰: $token'),
-    onError: (Object e, StackTrace s) => _report(e, s, '디버그 토큰 출력 실패'),
-  );
+  // 프로필 빌드도 포함: iOS 디버그 빌드는 홈 화면 · 알림에서 열 수 없어 실기기 푸시 확인은 프로필로 한다.
+  if (kReleaseMode) return;
+  FirebaseMessaging.instance
+      .requestPermission()
+      .then((_) => readFcmToken())
+      .then(
+        (token) => debugPrint('[push] FCM 토큰: $token'),
+        onError: (Object e, StackTrace s) => _report(e, s, '디버그 토큰 출력 실패'),
+      );
 }
 
 void _report(Object e, StackTrace s, String context) {
