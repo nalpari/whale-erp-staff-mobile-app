@@ -172,3 +172,4 @@
 - 2026-12-23 · `b89ff63` · 푸시 앱 쪽 추가(4단계). Firebase `whaleerp` 연결(`lib/firebase_options.dart`), 브리지 `pushPermission` · `requestPushPermission` · `pushToken`, 알림 누르면 데이터 `path` 화면 열기, Android `POST_NOTIFICATIONS`, iOS 푸시 entitlements · 백그라운드 원격 알림. 번들 ID 확정 · 외부 등록 반영. 에뮬레이터에서 FCM 토큰 확인, 실제 수신은 아직
 - 2026-12-23 · `3398de5` · 콘솔 테스트 알림이 에뮬레이터에 왔지만 팝업 없이 알림창에만 쌓이고 아이콘이 빈 동그라미였다. 중요도 높음 알림 채널 `whale_default`와 흰 고래 알림 아이콘 · 색을 FCM 기본값으로 지정
 - 2026-12-23 · `1ae8d40` · iOS 서명 팀을 회사 팀 `ZMT7XYGWKN`(Interplug)으로 지정, 디버그 · 프로필 빌드는 켤 때 알림 권한을 묻고 토큰을 로그에 찍게 함(iOS 디버그 빌드는 홈 · 알림에서 열 수 없어 실기기 확인은 프로필로). Android 팝업 · 아이콘과 iPhone 실기기 수신 확인
+- 2026-12-23 · `7584091` · PR #11 pr-agent 리뷰 반영. Firebase 붙이기와 iOS 배너 설정을 합쳐 5초로 끊어 스플래시에 머물지 않게 함, 브리지 `pushToken` 도 `deviceId` 처럼 Android 웹뷰가 문서 시작 스크립트를 지원할 때만 토큰을 넘김, 웹뷰가 생기기 전에 누른 알림의 목적지는 보관했다가 웹뷰가 생기면 엶

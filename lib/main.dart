@@ -437,11 +437,7 @@ class _WebScreenState extends State<WebScreen> {
         () =>
             const MethodChannel('kr.co.whaleerp.staff/device')
                 .invokeMethod<String>('deviceId'),
-        nativeGuarded: () async =>
-            defaultTargetPlatform != TargetPlatform.android ||
-            await WebViewFeature.isFeatureSupported(
-              WebViewFeature.DOCUMENT_START_SCRIPT,
-            ),
+        nativeGuarded: _bridgeNativeGuarded,
       ),
       // 서명 패드를 누르는 동안 당겨서 새로고침을 끈다(pullToRefreshGuardScript 가 부름).
       'pullToRefresh': pullToRefreshHandler(_refresh.setEnabled),
@@ -455,11 +451,22 @@ class _WebScreenState extends State<WebScreen> {
       'pushToken': pushTokenHandler(
         readPermission: _pushPermission,
         readToken: readFcmToken,
+        nativeGuarded: _bridgeNativeGuarded,
       ),
     },
   );
   // 앱이 뒤에 있을 때 온 알림을 눌러 앱으로 돌아오면 그 화면을 연다.
   StreamSubscription<RemoteMessage>? _pushOpened;
+  // 웹뷰가 생기기 전에 누른 알림의 목적지 — 웹뷰가 생기면(onWebViewCreated) 연다(PR #11 pr-agent 리뷰).
+  Uri? _pendingPush;
+
+  // 오래 남는 값(기기 식별자 · 푸시 토큰)을 넘겨도 되는지: Android 는 웹뷰가 문서 시작 스크립트를 지원해 브리지를 맨 위 화면에
+  // 네이티브로 한정할 때만. iOS 는 늘 된다.
+  static Future<bool> _bridgeNativeGuarded() async =>
+      defaultTargetPlatform != TargetPlatform.android ||
+      await WebViewFeature.isFeatureSupported(
+        WebViewFeature.DOCUMENT_START_SCRIPT,
+      );
 
   void _requirePush() {
     if (!widget.pushReady) throw StateError('Firebase 가 붙지 않아 푸시를 쓸 수 없음');
@@ -473,11 +480,13 @@ class _WebScreenState extends State<WebScreen> {
 
   void _openPush(RemoteMessage message) {
     final target = pushTarget(message.data, _base);
-    if (target != null) {
-      _controller?.loadUrl(
-        urlRequest: URLRequest(url: WebUri(target.toString())),
-      );
+    if (target == null) return;
+    final controller = _controller;
+    if (controller == null) {
+      _pendingPush = target;
+      return;
     }
+    controller.loadUrl(urlRequest: URLRequest(url: WebUri(target.toString())));
   }
 
   // 앱이 화면에서 사라질 때(홈으로 · 다른 앱으로) 쿠키를 디스크에 쓴다. 최근 앱 화면으로 갈 때도 보통 불리지만, 런처가
@@ -921,6 +930,15 @@ class _WebScreenState extends State<WebScreen> {
                       onWebViewCreated: (controller) {
                         _controller = controller;
                         _bridge.attach(controller);
+                        final pending = _pendingPush;
+                        if (pending != null) {
+                          _pendingPush = null;
+                          controller.loadUrl(
+                            urlRequest: URLRequest(
+                              url: WebUri(pending.toString()),
+                            ),
+                          );
+                        }
                       },
                       // Android 전용: 웹이 navigator.geolocation 을 부르면 여기로 온다. 웹뷰는 자체 확인 창이 없어서
                       // OS 권한 창만 뜬다. 앱 안의 출퇴근 위치는 나중에 네이티브가 직접 잰다(계획 결정 8).

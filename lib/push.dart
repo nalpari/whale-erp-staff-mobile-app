@@ -13,20 +13,22 @@ import 'native_bridge.dart';
 /// 토큰을 api 에 등록하는 일은 api 팀 협의 뒤 웹이 한다(앱은 서버를 부르지 않는다).
 
 /// Firebase 를 붙인다. 실패해도 앱은 뜬다(푸시만 빠진다). 붙었으면 true.
-/// `main()` 이 첫 프레임 전에 기다리므로 5초로 끊는다.
+/// `main()` 이 첫 프레임 전에 기다리므로 붙이기 · 배너 설정을 합쳐 5초로 끊는다 — 둘 중 어느 네이티브 호출이 답하지 않아도
+/// 스플래시에 머물지 않고 푸시 없이 시작한다(PR #11 pr-agent 리뷰).
 Future<bool> initPush() async {
   final options = DefaultFirebaseOptions.currentPlatform;
   if (options == null) return false;
   try {
-    await Firebase.initializeApp(options: options)
-        .timeout(const Duration(seconds: 5));
-    // iOS: 앱을 쓰는 중에 온 알림도 배너로 보인다(기본은 안 보임). Android 에는 영향이 없다.
-    await FirebaseMessaging.instance
-        .setForegroundNotificationPresentationOptions(
-          alert: true,
-          badge: true,
-          sound: true,
-        );
+    await () async {
+      await Firebase.initializeApp(options: options);
+      // iOS: 앱을 쓰는 중에 온 알림도 배너로 보인다(기본은 안 보임). Android 에는 영향이 없다.
+      await FirebaseMessaging.instance
+          .setForegroundNotificationPresentationOptions(
+            alert: true,
+            badge: true,
+            sound: true,
+          );
+    }().timeout(const Duration(seconds: 5));
     return true;
   } catch (e, s) {
     _report(e, s, 'Firebase 를 붙이지 못해 푸시 없이 시작');
@@ -106,10 +108,16 @@ BridgeHandler requestPushPermissionHandler(
 
 /// 브리지 `pushToken`: 이 기기의 FCM 토큰. 권한이 없으면 묻지 않고 `token: null` 로 답한다.
 /// 토큰을 8초 안에 못 받으면 `failed`.
+/// [nativeGuarded] 가 false 면 넘기지 않는다(`failed`) — `deviceId` 와 같다. Android 웹뷰가 문서 시작 스크립트를 지원하지 않으면
+/// 브리지를 맨 위 화면에 네이티브로 한정하지 못해, 오래 남는 기기 토큰을 믿을 수 없는 프레임에 줄 수 있다(PR #11 pr-agent 리뷰).
 BridgeHandler pushTokenHandler({
   required Future<AuthorizationStatus> Function() readPermission,
   required Future<String?> Function() readToken,
+  Future<bool> Function()? nativeGuarded,
 }) => (_) async {
+  if (nativeGuarded != null && !await nativeGuarded()) {
+    throw StateError('웹뷰가 브리지를 맨 위 화면에 네이티브로 한정하지 못해 푸시 토큰을 넘기지 않음');
+  }
   final status = await readPermission().timeout(const Duration(seconds: 2));
   if (!_canReceive(status)) {
     return {'status': pushPermissionName(status), 'token': null};

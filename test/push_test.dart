@@ -136,6 +136,30 @@ void main() {
       }
     });
 
+    test('브리지를 네이티브로 한정하지 못하면 토큰을 읽지 않고 실패한다', () async {
+      var read = 0;
+      await expectLater(
+        pushTokenHandler(
+          readPermission: () async => AuthorizationStatus.authorized,
+          readToken: () async {
+            read++;
+            return 'tok';
+          },
+          nativeGuarded: () async => false,
+        )([]),
+        throwsStateError,
+      );
+      expect(read, 0);
+      expect(
+        await pushTokenHandler(
+          readPermission: () async => AuthorizationStatus.authorized,
+          readToken: () async => 'tok',
+          nativeGuarded: () async => true,
+        )([]),
+        {'status': 'granted', 'token': 'tok'},
+      );
+    });
+
     test('토큰이 비었으면 실패한다', () async {
       for (final token in [null, '']) {
         await expectLater(
