@@ -17,7 +17,7 @@
 | 앱 이름 (3번) | 계획대로 「웨일ERP 직원」 | 「웨일ERP 직원」 (Android `android:label`, iOS `CFBundleDisplayName`, `MaterialApp.title`, 2026-11-20) | ✅ 일치. 홈 화면에서 이름이 잘리는지는 실기기에서 본다 |
 | 운영 URL (6번) | 계획대로 `staff.whaleerp.co.kr` | 기본값 dev, TODO에 운영 주소 `https://staff.whaleerp.co.kr` 명시 (2026-11-20) | 🟡 기본값을 운영으로 바꾸는 건 도메인이 열린 뒤다. 2026-11-19 현재 `staff.whaleerp.co.kr`은 DNS가 잡히지 않는다 |
 | 웹뷰 감지 UA | 계획대로 `WhaleStaffApp/<앱 버전>` (예 `WhaleStaffApp/1.0`) | `WhaleStaffApp/<버전>` (`package_info_plus`로 읽음, 2026-11-20). 에뮬레이터에서 `… WhaleStaffApp/1.0.0` 확인 | ✅ 일치. 웹은 `src/lib/native-bridge.ts` `isInApp`으로 이 값을 본다(웹 PR #87) |
-| 번들 ID (2번) | **보류** — 3단계 딥링크 전까지 확정 | `kr.co.whaleerp.staff` (로컬에서만 사용) | ⏸ 외부(Apple · Firebase · Play) 등록을 하지 않는 한 그대로 둔다 |
+| 번들 ID (2번) | **확정** `kr.co.whaleerp.staff` (2026-12-23 창수, 픽업 앱은 `kr.co.whaleerp.pickup`) | `kr.co.whaleerp.staff` | ✅ 일치. Apple App ID · App Store Connect · Play Console · Firebase(Android · iOS 앱) 등록 끝(2026-12-23 창수) |
 
 ## 2. 계획 항목별 상태
 
@@ -38,7 +38,7 @@
 | 쿠키 유지 (자동 로그인 30일 / 7일) | 🟡 | Android는 앱이 비활성 · 화면에서 사라질 때(`AppLifecycleListener.onInactive` · `onHide`, 홈 · 앱 전환 · 최근 앱 화면. 런처에 따라 최근 앱 화면에서 inactive에서 멈추므로 거기서도 쓴다. 밀어 끄는 동작은 따로 콜백이 없어 그 전에 쓴 것에 기댄다) `CookieManager.flush()`로 쿠키를 디스크에 쓴다(`flushCookies`, 2026-11-24). 플러그인(1.2.0-beta.3) flush는 답하지 않아 앱을 내릴 때마다 엔진에 콜백이 남았으므로, `MainActivity`의 앱 채널(`kr.co.whaleerp.staff/cookies`)로 쓰고 바로 답한다. flush는 디스크 쓰기가 끝날 때까지 부른 스레드를 막고 알림창 · 권한 창(inactive)에서도 불리므로 백그라운드 작업 큐에서 처리한다. 2초 제한, 오류 · 시간 초과는 보고만 한다. iOS는 WKWebView가 스스로 저장하고 플러그인에 flush가 없어 부르지 않는다. 에뮬레이터(Pixel 8)에서 웹뷰 개발자 도구로 시험 쿠키를 넣고 확인: 홈으로 내린 뒤 강제 종료하면 이 빌드는 쿠키가 남고(최근 앱 화면을 연 뒤 강제 종료해도 남음, PR #8 리뷰 반영 뒤 확인), main 빌드(flush 없음)와 홈 없이 바로 강제 종료하면 사라졌다. 남은 일: 테스트 계정으로 실제 로그인 유지 확인(Android · iOS 실기기) |
 | 기기 식별자 | 🟡 | 브리지 기능 `deviceId`(2026-11-24). Android `ANDROID_ID` · iOS `identifierForVendor`에 앞말을 붙여 SHA-256 으로 바꾼 64자 16진수만 웹에 넘긴다(원래 값은 앱 밖으로 안 나감, 창수 결정). 에뮬레이터에서 64자 값이 오는 것 확인, iOS 는 시뮬레이터 빌드만. 웹 로그인이 앱 안에서는 이 값을 쓰게 하는 작업은 웹 PR #97. 남은 일: Google Play 데이터 보안 양식에 「기기 ID」 적기 |
 | 딥링크 (`/invite` · `/password-reset/link` · `/affiliations`) | ❌ | intent-filter · Associated Domains가 없다. 알림톡 버튼(카카오톡 인앱 브라우저)에서 앱이 뜨는지도 실기기로 봐야 한다. 번들 ID를 확정해야 시작할 수 있다 |
-| 푸시 (FCM · APNs) | ❌ | api 팀과 토큰 등록 API 협의가 먼저다. 무엇을 언제 보낼지(알림 4가지 · 템플릿 5종 · 수신 설정 4묶음 · 누르면 갈 화면)는 명세 보관소 알림 정책(NTF)에 정해져 있다. 새로 정할 것: 토큰을 로그아웃 · 기기 변경 때 지우는 규칙, 휴대전화 알림 권한(Android 13+ · iOS)을 언제 물을지, 1차 동안 쌓인 「발송 대기」 푸시를 버릴지, 푸시가 붙은 뒤 알림톡 · 메일 채널을 다시 볼지(옵시디언 「출시-협의-안건」 4번) |
+| 푸시 (FCM · APNs) | 🟡 | **앱 쪽은 들어갔다(2026-12-23, `lib/push.dart`).** Firebase 프로젝트 `whaleerp`에 붙고(설정 파일 대신 `lib/firebase_options.dart`), 브리지 기능 `pushPermission` · `requestPushPermission` · `pushToken`, 알림을 누르면 데이터의 `path`를 웹 주소에 붙여 연다(꺼진 앱 · 뒤에 있던 앱 모두). Android `POST_NOTIFICATIONS`, iOS `aps-environment` · 백그라운드 원격 알림. APNs 키는 Firebase에 개발 · 운영 둘 다 올렸다(창수). Pixel 8 에뮬레이터에서 FCM 토큰 받는 것까지 확인(디버그 빌드는 토큰을 로그에 찍는다). 남은 일: Firebase 콘솔 테스트 메시지로 실제 수신 · 누르기 확인, iOS 는 실기기에서만 받으므로 실기기 확인, 웹이 토큰을 api 에 올리는 일(api 등록 API 협의 뒤), Android 앞에서 온 알림 표시 여부. api 팀과 토큰 등록 API 협의가 먼저다. 무엇을 언제 보낼지(알림 4가지 · 템플릿 5종 · 수신 설정 4묶음 · 누르면 갈 화면)는 명세 보관소 알림 정책(NTF)에 정해져 있다. 새로 정할 것: 토큰을 로그아웃 · 기기 변경 때 지우는 규칙, 휴대전화 알림 권한(Android 13+ · iOS)을 언제 물을지, 1차 동안 쌓인 「발송 대기」 푸시를 버릴지, 푸시가 붙은 뒤 알림톡 · 메일 채널을 다시 볼지(옵시디언 「출시-협의-안건」 4번) |
 | 강제 업데이트 | ❌ | api 팀과 최소 앱 버전 값 협의가 먼저다 |
 | 당겨서 새로고침 | 🟡 | 네이티브 `PullToRefreshController`를 켰다(계획은 웹에서 오버스크롤을 끄는 것이었다). 서명 패드(`touch-none`)가 화면에 있는 동안 미리 당겨서 새로고침을 끄고(누르는 순간 끄면 맨 위에서 빠르게 그은 첫 획을 새로고침이 먼저 가로챌 수 있어서), `touch-action: none`인 곳을 누르는 동안에도 끄며 둘 다 아니면 다시 켠다(`pullToRefreshGuardScript` · 앱 안쪽 브리지 기능 `pullToRefresh`, 새 문서가 시작될 때(`onLoadStart`) 다시 켬 — 로딩이 끝날 때(`onLoadStop`) 켜면 이미지 로딩 중 시작한 서명 보호가 풀림, 2026-11-24). 웹은 고치지 않는다. 에뮬레이터에서 터치 시작 · 끝 이벤트가 오는 것은 확인했지만, adb 입력으로는 고치기 전 빌드에서도 당겨서 새로고침이 일어나지 않아 막히는지 자체는 확인하지 못했다. 남은 일: 실기기에서 계약서 서명 화면으로 확인 |
 | 릴리즈 서명 · iOS 프로비저닝 | 🟡 | Android: `android/key.properties`(저장소에 넣지 않음, 형식은 `android/key.properties.example`)가 있으면 그 키로 release를 서명하고, 없으면 지금처럼 debug 키로 서명한다(2026-11-24). 시험 키로 빌드해 서명자가 바뀌는 것과, 파일이 없을 때 debug 키로 남는 것을 `apksigner`로 확인. 남은 일: 실제 업로드 키를 만들고 보관할 사람(계획 결정 16), Play 앱 서명 등록. iOS는 시뮬레이터 빌드 · 실행만 확인했다(2026-11-20, Xcode 27.2). 실기기 서명 · 프로비저닝은 회사 Apple 계정이 생긴 뒤 |
@@ -57,7 +57,7 @@
 
 | 항목 | 상태 |
 | --- | --- |
-| Apple 4.2 최소 기능 (네이티브 기능 근거) | 🟡 네이티브 위치 측정(조작 감지) · 파일 받기(공유 시트)가 들어갔다(2026-11-23). 푸시가 붙으면 근거가 더 단단해진다 |
+| Apple 4.2 최소 기능 (네이티브 기능 근거) | 🟡 네이티브 위치 측정(조작 감지) · 파일 받기(공유 시트)가 들어갔다(2026-11-23). 푸시 앱 쪽도 들어갔다(2026-12-23). 웹이 토큰을 올리고 실제 알림이 가야 근거가 된다 |
 | 앱 안 계정 삭제 (13번) | ✅ 웹 · api 끝(WHALEERP-770 Done, staff #94, 2026-11-25 재영). 명세 보관소 「직원 회원 탈퇴」(S-QTWDRL)대로 탈퇴하면 계정의 개인정보 칸을 비워 파기하고, 위치정보 확인자료와 동의 기록을 모두 파기한다(RET-08, 2026-11-25 바뀜 — 위치정보 동의만 철회하면 확인자료만 파기하고 동의 기록은 남김, WHALEERP-773). 탈퇴 완료 메일 · 관리자 알림 문구는 지금 그대로(2026-11-25 재영). 앱은 웹 화면을 띄우므로 따로 만들 것이 없다. 남은 것은 아래 Google Play 웹 삭제 요청 경로 |
 | 개인정보 처리방침 · 고객지원 URL (14번) | ❌ 정책 미정 |
 | 위치 권한 사유 문구 · Play 데이터 보안 양식 | 🟡 iOS 사유 문구는 넣었다(「출퇴근을 기록할 때 근무지 근처에 있는지 확인하려고 현재 위치를 사용합니다.」). 문구 확정과 Play 데이터 보안 양식은 남았다 |
@@ -89,6 +89,7 @@
 7. 3단계 이후(딥링크 · 푸시 · 강제 업데이트)와 스토어 등록은 번들 ID 확정, 회사 Apple · Google 개발자 계정, api 팀 협의가 먼저다. 회의 안건은 옵시디언 「출시-협의-안건」, 계정 만드는 법은 「개발자-계정-등록-Apple-Google」에 정리했다(2026-11-24, 저장소에는 넣지 않음)
 8. **출시 전 확인 2건 (웹)**: 끝났다(2026-11-24, 웹 PR #91 · #97). 남은 일: 실제 앱 안 확인(테스트 계정), 재영님 참고 2건(2절 「출시 전 확인」 표 — 지워진 명세서 안내 주소, 첫 로그인 옛 접속)
 9. **출시 준비(코드 아님)**: Play 데이터 보안 양식에 「기기 ID」(해시한 `deviceId`) 적기, 실제 업로드 키를 만들고 보관할 사람과 Play 앱 서명 등록(계획 결정 16, 서명 틀은 2026-11-24 넣음)
+10. **푸시 (4단계)**: 앱 쪽은 들어갔다(2026-12-23, 브랜치 `pichu`). 다음은 ① Firebase 콘솔 테스트 메시지로 Android 에뮬레이터 · iPhone 실기기 수신 확인 ② api 팀과 토큰 등록 API · 로그아웃 때 지우기 · 알림 데이터 `path` 이름 협의 ③ 웹이 권한을 언제 물을지 정하고 `pushToken` 을 api 에 올리기 ④ Android 앞에서 온 알림을 보일지 결정
 
 ## 분석 기록
 
@@ -168,3 +169,4 @@
 - 2026-11-27 · `3fdea97` · PR #10 pr-agent 리뷰 반영. 확대 막기 스크립트가 viewport 태그의 `content` 뿐 아니라 `name` 바뀜도 보고 다시 맞춘다(이미 있던 meta 를 viewport 로 바꿔 쓰는 경우)
 - 2026-11-27 · `f340e34` · PR #10 pr-agent 재리뷰 반영. 확대 막기 스크립트가 공백으로 나눈 viewport 지시어(`maximum-scale=2 viewport-fit=cover`)도 하나씩 읽어 확대 관련만 바꾸고 `viewport-fit` 등은 지킨다
 - 2026-11-27 · `23c031d` · PR #10 pr-agent 재리뷰 반영. viewport 태그를 대소문자 없이 찾는다(`name="Viewport"` 를 놓치고 viewport-fit 없는 태그를 새로 붙이지 않게)
+- 2026-12-23 · `b89ff63` · 푸시 앱 쪽 추가(4단계). Firebase `whaleerp` 연결(`lib/firebase_options.dart`), 브리지 `pushPermission` · `requestPushPermission` · `pushToken`, 알림 누르면 데이터 `path` 화면 열기, Android `POST_NOTIFICATIONS`, iOS 푸시 entitlements · 백그라운드 원격 알림. 번들 ID 확정 · 외부 등록 반영. 에뮬레이터에서 FCM 토큰 확인, 실제 수신은 아직
