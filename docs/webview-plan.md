@@ -40,7 +40,7 @@ flowchart LR
 
 - 웹 ↔ 앱 브리지를 직접 짠다. 앱은 `addJavaScriptHandler`, 웹은 `window.flutter_inappwebview.callHandler(이름, …)` 로 부르고, 웹 `src/lib/native-bridge.ts` 한 곳이 이 호출을 감싼다
 - 브리지는 **직원 웹 HTTPS 출처(`WEB_URL`)의 맨 위 화면에서 온 호출만** 받는다. 출처 · 프레임이 다르면 `forbidden`. User-Agent(`WhaleStaffApp/<앱 버전>`)는 앱 안인지 감지하는 데만 쓰고 권한 확인에는 쓰지 않는다 (2026-11-20, PR 리뷰 반영)
-- 쓰는 패키지: 위치 `geolocator`(앱이 좌표와 조작 여부를 함께 잼, 결정 8), 공유 `share_plus`. 앞으로: 푸시 `firebase_messaging`, 딥링크 `app_links`(안)
+- 쓰는 패키지: 위치 `geolocator`(앱이 좌표와 조작 여부를 함께 잼, 결정 8), 공유 `share_plus`, 푸시 `firebase_messaging`, 딥링크 `app_links`
 - 파일 받기는 브리지 없이 **앱이 가로채 받는다** — 급여 PDF 는 웹뷰 쿠키를 실어 받고, 계약서는 S3 서명 주소로 가는 이동을 막고 받는다(결정 10, 2026-11-23)
 
 > [!note]- 이전 결정 — Capacitor (2026-11-13, 2026-11-19 변경됨)
@@ -70,7 +70,7 @@ flowchart LR
 - [ ] **재영님 참고 2건 (블로커 아님, 다음에 손볼 때)** (웹 PR #97 머지 댓글, 2026-11-24)
   - 명세서가 지워져 돌아온 화면(`?download=notfound`)은 주소에서 값을 지우지 않아, 안내대로 새로 고치면 같은 안내가 또 뜬다
   - 쿠키 UUID 에서 앱 식별자로 바뀌는 첫 로그인 때 같은 휴대전화의 옛 접속이 서버에 최대 30일 남는다(쓸 수는 없음). 정리하려면 api 와 정한다
-- [ ] **`assetlinks.json` · `apple-app-site-association`** — 번들 ID 확정 뒤 (3단계)
+- [ ] **`assetlinks.json` · `apple-app-site-association`** — 번들 ID 확정 뒤 (3단계). 코드는 만들었다(2026-12-24, 브랜치 `absol`), 머지 · 배포 전
 
 ## 2. 네이티브 껍데기에서 할 일
 
@@ -81,7 +81,7 @@ flowchart LR
 - [x] **파일 받기** — 급여 PDF · 계약서를 앱이 받아 공유 시트로 연다 (앱 PR #5, 2026-11-23). *로그인한 실제 받기 확인 남음*
 - [x] **쿠키 유지** — 자동 로그인 켜면 30일, 끄면 7일(`src/lib/session-cookies.ts`). Android 는 앱을 내릴 때 쿠키를 저장한다(`CookieManager.flush()`), iOS 는 웹뷰가 스스로 저장 (앱 PR #8, 2026-11-24). *실제 로그인 유지 확인 남음*
 - [ ] **키보드** — Android `adjustResize`. 하단 `sticky` Dock 이 키보드에 가리지 않는지 실기기 확인
-- [ ] **딥링크(App Links · Universal Links)** — api(`src/auth/staff-app-url.ts`)가 `STAFF_APP_URL` 로 만드는 링크 세 가지: 알림톡 가입 초대(`/invite#token=…`), 비밀번호 재설정(`/password-reset/link#token=…`), 소속 추가 확인 요청(`/affiliations`). 도메인에 `assetlinks.json` · `apple-app-site-association` 을 올리고, `#` 뒤 토큰이 앱으로 넘어오는지, 카카오톡 인앱 브라우저에서 앱이 뜨는지 실기기로 확인 — **번들 ID 확정 뒤**
+- [ ] **딥링크(App Links · Universal Links)** — api(`src/auth/staff-app-url.ts`)가 `STAFF_APP_URL` 로 만드는 링크 세 가지: 알림톡 가입 초대(`/invite#token=…`), 비밀번호 재설정(`/password-reset/link#token=…`), 소속 추가 확인 요청(`/affiliations`). 도메인에 `assetlinks.json` · `apple-app-site-association` 을 올리고, `#` 뒤 토큰이 앱으로 넘어오는지, 카카오톡 인앱 브라우저에서 앱이 뜨는지 실기기로 확인 — 앱 코드는 만들었다(2026-12-24, 브랜치 `absol`, 패키지 `app_links`). 남은 것: 웹 확인 파일 배포, 실기기 확인
 - [ ] **푸시(FCM · APNs)** — 무엇을 언제 보낼지는 명세 보관소 알림 정책(NTF)에 다 정해져 있다(알림 4가지 · 템플릿 5종 · 수신 설정 4묶음). 받는 쪽이 없어 api 는 발송 대기 줄만 쌓는다(api 이슈 #261 · #321). 토큰 발급 → api 등록 → 알림 누르면 해당 화면 — **토큰 등록 API 는 api 팀과 협의**
 - [ ] **강제 업데이트** — 앱 시작 때 api 의 최소 앱 버전을 확인 (결정 12, **값은 api 팀 협의**)
 - [ ] **릴리즈 서명 · iOS 프로비저닝** — Android 는 `android/key.properties` 가 있으면 출시용 키로 서명하는 틀을 넣었다(없으면 debug 키 + 경고, 앱 PR #9). 남은 것: 실제 키를 만들고 보관할 사람(결정 16), iOS 는 회사 Apple 계정이 생긴 뒤
@@ -102,12 +102,12 @@ flowchart LR
 | --- | --- | --- |
 | 1 | 껍데기 + 개발 URL — 로그인 · 쿠키 유지 · safe area · 뒤로 가기 | 코드 끝 · 실기기 확인 남음 |
 | 2 | 위치 권한 · 조작 감지 브리지 · 파일 받기 (출퇴근 · 급여가 핵심) | 코드 끝 · 실기기 확인 남음 |
-| 3 | 딥링크 (초대 · 비밀번호 재설정) | 번들 ID 확정 뒤 |
+| 3 | 딥링크 (초대 · 비밀번호 재설정) | 코드 완료(2026-12-24), 웹 배포 · 실기기 확인 남음 |
 | 4 | 푸시 (api 토큰 등록 협의 먼저) | api 협의 뒤 |
 | 5 | 스토어 준비물 → 내부 테스트(TestFlight · 내부 트랙) | 회사 계정 · 처리방침 뒤 |
 
 > [!note] 번들 ID — **확정 `kr.co.whaleerp.staff`** (2026-12-23 창수). 아래는 확정 전 진행 방식 기록 (2026-11-17, 2026-11-19 보류)
-> 번들 ID(결정 2번)는 **외부에 등록하는 순간** 바꿀 수 없게 된다. 로컬에서는 언제든 바꿀 수 있어 1 · 2단계는 임시 ID 로 진행하고, **3단계 딥링크 전까지 확정**한다. 앱 저장소는 지금 `kr.co.whaleerp.staff` 를 로컬에서만 쓴다(외부 등록 없음).
+> 번들 ID(결정 2번)는 **외부에 등록하는 순간** 바꿀 수 없게 된다. 로컬에서는 언제든 바꿀 수 있어 1 · 2단계는 임시 ID 로 진행하고, **3단계 딥링크 전까지 확정**한다. 앱 저장소는 지금 `kr.co.whaleerp.staff` 를 로컬에서만 쓴다(외부 등록 없음). → 2026-12-23 Apple · Google Play · Firebase에 등록해 이제 바꿀 수 없다.
 > - 바꿀 곳: iOS `PRODUCT_BUNDLE_IDENTIFIER`(`ios/Runner.xcodeproj/project.pbxproj`) · Android `applicationId`(`android/app/build.gradle.kts`). Android 는 `namespace` 를 따로 두어 코드 패키지 경로는 그대로 둔다
 > - 임시 ID 로 **하지 않을 것**: Apple App ID · 프로비저닝 프로필, Firebase 앱 등록, Play Console 업로드(한 번 올리면 패키지명 영구 고정), `assetlinks.json` · `apple-app-site-association` 배포
 >
@@ -152,7 +152,7 @@ flowchart LR
 | 13 | **앱 안 계정 삭제(탈퇴)** | Apple 필수(5.1.1(v)). 기획 · api · 화면을 새로 만든다. 근로계약 · 급여명세서 보존 정책부터 정한다 | 미정 — 정책 수정 후 반영 (2026-11-13 회의). **작업 끝** — 명세 보관소 「직원 회원 탈퇴」 기획 확정, 웹 · api 머지(WHALEERP-770 Done, 2026-11-25 재영). 메일 · 관리자 알림 문구는 지금 그대로(2026-11-25 재영). 남은 것: Google Play 웹 삭제 요청 주소 |
 | 14 | 개인정보 처리방침 · 고객지원 URL | 직원 근무 앱까지 아우르는 처리방침 본문 · 공개 URL 을 새로 만든다(위치정보 · 근로 · 급여 정보 포함). 고객지원은 회사 사이트에 공개 지원 페이지 하나. *참고(2026-11-13 확인): 관리자 웹 푸터 「개인정보처리방침」은 BP 회원가입용 「개인정보 수집·이용 동의」(`/terms#PRIVACY_COLLECT`)를 열고, api 약관 유형 6종에 처리방침이 없다. 수집·이용 동의는 법정 처리방침(보호법 30조)을 대신하지 못한다. 고객지원은 BP용 도입문의(`/leads`) · 공지(`/notices`)와 회사 연락처(master@interplug.co.kr · 02-6928-0028)뿐, 직원 근무 앱엔 문의 · FAQ 화면이 없다* | 미정 — 정책 수정 후 반영 (2026-11-13 회의) |
 | 15 | 아이콘 · 스플래시 | 아래 「아이콘 · 스플래시」로 확정 | **시안으로 확정 (2026-11-13)**, 2026-11-20 후보 A 로 바꿈 |
-| 16 | 빌드 · 배포 담당과 맥 | iOS 빌드는 맥 필요. 서명 인증서 보관자 정하기 | **보류** — 임시 담당 김창수 (2026-11-13) |
+| 16 | 빌드 · 배포 담당과 맥 | iOS 빌드는 맥 필요. 서명 인증서 보관자 정하기 | **서명 키 보관은 결정** — Android 업로드 키 · APNs 키는 김창수가 보관, Play 앱 서명 사용(2026-12-23 창수). 배포 담당은 임시 김창수 (2026-11-13) |
 | 17 | 출시 일정 | 내부 테스트 시작일 · 정식 출시일 | **정식 출시 2027년 2월 말 (2026-11-13)**. 내부 테스트 시작일 미정 |
 
 - [x] 껍데기 기술: **Flutter** (2026-11-19, 처음엔 Capacitor 2026-11-13)
