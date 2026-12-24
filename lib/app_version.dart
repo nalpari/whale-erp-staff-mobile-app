@@ -70,10 +70,15 @@ Future<AppVersions?> fetchAppVersions(
       final key = platform == TargetPlatform.iOS ? 'ios' : 'android';
       final versions = json[key] as Map<String, dynamic>?;
       if (versions == null) return null;
-      return (
+      final result = (
         min: versions['minVersion'] as String,
         latest: versions['latestVersion'] as String,
       );
+      // 모양이 틀린 값(빈 문자열 등)은 읽지 못한 것으로 본다. 그대로 넘기면 updateNeed 가 none 으로 보고 막힘이 풀린다.
+      if (_parse(result.min) == null || _parse(result.latest) == null) {
+        throw FormatException('버전 모양이 아님', body);
+      }
+      return result;
     }().timeout(timeout);
   } catch (e, s) {
     _report(e, s, '앱 버전 기준을 읽지 못해 막지 않음');

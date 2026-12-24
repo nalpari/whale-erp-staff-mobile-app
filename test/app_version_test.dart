@@ -94,6 +94,9 @@ void main() {
         (200, '<html></html>'),
         (200, '[]'),
         (200, '{"android":{"minVersion":1}}'),
+        // 문자열이어도 버전 모양이 아니면 읽지 못한 것으로 본다 — 막힌 앱이 이 응답으로 풀리지 않게.
+        (200, '{"android":{"minVersion":"9.0.0","latestVersion":""}}'),
+        (200, '{"android":{"minVersion":"v2","latestVersion":"2.0.0"}}'),
       ]) {
         reported.clear();
         reply(status, text);

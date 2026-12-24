@@ -576,8 +576,13 @@ class _WebScreenState extends State<WebScreen> {
     if (latest == null || !_loaded || _noticeOpen) return;
     final now = DateTime.now();
     if (!await _noticeLog.due(latest, now)) return;
-    // 기록을 읽는 사이 막혔거나 다른 확인이 먼저 띄웠을 수 있다.
-    if (!mounted || _updateRequired || _noticeOpen) return;
+    // 기록을 읽는 사이 막혔거나, 다른 확인이 먼저 띄웠거나, 다시 확인해 안내할 버전이 바뀌었을 수 있다.
+    if (!mounted ||
+        _updateRequired ||
+        _noticeOpen ||
+        _noticeVersion != latest) {
+      return;
+    }
     _noticeOpen = true;
     unawaited(_noticeLog.record(latest, now));
     final bool update;
