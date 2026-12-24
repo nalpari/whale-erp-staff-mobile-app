@@ -1,5 +1,7 @@
 package kr.co.whaleerp.staff
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -18,6 +20,19 @@ class MainActivity : FlutterActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             splashScreen.setOnExitAnimationListener { it.remove() }
         }
+        createNotificationChannel()
+    }
+
+    // 앱 푸시 채널. 중요도 높음이라 화면 위에 팝업으로 뜨고 소리가 난다. FCM 기본 채널(fcm_fallback)은
+    // 중요도가 기본이라 알림창에만 조용히 쌓였다. 이미 있으면 다시 만들어도 사용자가 바꾼 설정은 그대로 남는다.
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val channel = NotificationChannel(
+            getString(R.string.notification_channel_id),
+            getString(R.string.notification_channel_name),
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply { description = getString(R.string.notification_channel_description) }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 앱 푸시 알림 모양. 아이콘(drawable-*/ic_stat_whale.png)은 assets/app_icon_foreground.png 의 흰 고래를 잘라 만들었다 -->
+<resources>
+    <color name="notification_color">#4C4DDC</color>
+    <!-- 알림 채널. id 는 한 번 만들면 설정(중요도 · 소리)이 기기에 남으므로 바꾸지 않는다 -->
+    <string name="notification_channel_id" translatable="false">whale_default</string>
+    <string name="notification_channel_name">알림</string>
+    <string name="notification_channel_description">근무 · 계약 · 급여 등 웨일ERP 알림</string>
+</resources>

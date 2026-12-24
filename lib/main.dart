@@ -4,6 +4,7 @@ import 'dart:collection';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -14,6 +15,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'file_download.dart';
 import 'location_reading.dart';
 import 'native_bridge.dart';
+import 'push.dart';
 
 // TODO: 운영 주소는 https://staff.whaleerp.co.kr 이다. 도메인이 열리면(2026-11-19 현재 DNS 미등록) 기본값을 운영으로 바꾼다.
 // 그 전까지 기본값은 dev 이고, 다른 주소는 --dart-define=WEB_URL=... 로 넘긴다.
@@ -376,20 +378,41 @@ Future<void> main() async {
   // 고래 이미지 디코딩과 앱 버전 읽기가 끝날 때까지 첫 프레임을 미룬다. OS 스플래시가 걷힐 때 고래가 한 프레임 비지 않게.
   WidgetsFlutterBinding.ensureInitialized().deferFirstFrame();
   final version = await readAppVersion(PackageInfo.fromPlatform);
+  // 푸시: Firebase 를 붙이고, 꺼져 있던 앱을 알림을 눌러 열었으면 그 화면을 첫 페이지로 연다.
+  final pushReady = await initPush();
+  final initialPush = pushReady ? await readInitialPush() : null;
+  if (pushReady) logPushTokenInDebug();
   runApp(
     MaterialApp(
       title: '웨일ERP 직원',
       debugShowCheckedModeBanner: false,
-      home: WebScreen(version: version),
+      home: WebScreen(
+        version: version,
+        pushReady: pushReady,
+        initialUrl: initialPush == null
+            ? null
+            : pushTarget(initialPush.data, Uri.parse(webUrl)),
+      ),
     ),
   );
 }
 
 class WebScreen extends StatefulWidget {
-  const WebScreen({super.key, required this.version});
+  const WebScreen({
+    super.key,
+    required this.version,
+    this.pushReady = false,
+    this.initialUrl,
+  });
 
   /// 앱 버전. User-Agent 접미사와 브리지 `appInfo` 에 쓴다.
   final String version;
+
+  /// Firebase 가 붙었는지. 아니면 푸시 브리지 기능은 `failed` 로 답하고 알림 누름도 듣지 않는다.
+  final bool pushReady;
+
+  /// 첫 페이지. 알림을 눌러 앱을 열었으면 그 화면, 아니면 null(웹 주소).
+  final Uri? initialUrl;
 
   @override
   State<WebScreen> createState() => _WebScreenState();
@@ -414,16 +437,61 @@ class _WebScreenState extends State<WebScreen> {
         () =>
             const MethodChannel('kr.co.whaleerp.staff/device')
                 .invokeMethod<String>('deviceId'),
-        nativeGuarded: () async =>
-            defaultTargetPlatform != TargetPlatform.android ||
-            await WebViewFeature.isFeatureSupported(
-              WebViewFeature.DOCUMENT_START_SCRIPT,
-            ),
+        nativeGuarded: _bridgeNativeGuarded,
       ),
       // 서명 패드를 누르는 동안 당겨서 새로고침을 끈다(pullToRefreshGuardScript 가 부름).
       'pullToRefresh': pullToRefreshHandler(_refresh.setEnabled),
+      // 앱 푸시(계획 4단계). 토큰을 api 에 등록하는 것은 웹이 한다(api 팀 협의 뒤).
+      'pushPermission': pushPermissionHandler(_pushPermission),
+      'requestPushPermission': requestPushPermissionHandler(() async {
+        _requirePush();
+        return (await FirebaseMessaging.instance.requestPermission())
+            .authorizationStatus;
+      }),
+      'pushToken': pushTokenHandler(
+        readPermission: _pushPermission,
+        readToken: readFcmToken,
+        nativeGuarded: _bridgeNativeGuarded,
+      ),
     },
   );
+  // 앱이 뒤에 있을 때 온 알림을 눌러 앱으로 돌아오면 그 화면을 연다.
+  StreamSubscription<RemoteMessage>? _pushOpened;
+  // 웹뷰가 생기기 전에 누른 알림의 목적지 — 웹뷰가 생기면(onWebViewCreated) 연다(PR #11 pr-agent 리뷰).
+  Uri? _pendingPush;
+
+  // 오래 남는 값(기기 식별자 · 푸시 토큰)을 넘겨도 되는지: Android 는 웹뷰가 문서 시작 스크립트를 지원해 브리지를 맨 위 화면에
+  // 네이티브로 한정할 때만. iOS 는 늘 된다.
+  static Future<bool> _bridgeNativeGuarded() async =>
+      defaultTargetPlatform != TargetPlatform.android ||
+      await WebViewFeature.isFeatureSupported(
+        WebViewFeature.DOCUMENT_START_SCRIPT,
+      );
+
+  void _requirePush() {
+    if (!widget.pushReady) throw StateError('Firebase 가 붙지 않아 푸시를 쓸 수 없음');
+  }
+
+  Future<AuthorizationStatus> _pushPermission() async {
+    _requirePush();
+    return (await FirebaseMessaging.instance.getNotificationSettings())
+        .authorizationStatus;
+  }
+
+  void _openPush(RemoteMessage message) {
+    final target = pushTarget(message.data, _base);
+    if (target == null) return;
+    final controller = _controller;
+    if (controller == null) {
+      _pendingPush = target;
+      return;
+    }
+    // 「연결할 수 없습니다」 화면이 떠 있으면 걷는다 — 안 걷으면 페이지는 열려도 오류 화면이 계속 덮는다(PR #11 재영 리뷰).
+    // 다시 실패하면 onReceivedError 가 또 켠다.
+    if (_failed) setState(() => _failed = false);
+    controller.loadUrl(urlRequest: URLRequest(url: WebUri(target.toString())));
+  }
+
   // 앱이 화면에서 사라질 때(홈으로 · 다른 앱으로) 쿠키를 디스크에 쓴다. 최근 앱 화면으로 갈 때도 보통 불리지만, 런처가
   // 앱을 살려 두면 inactive 에서 멈출 수 있어 확인하지 않았다. 최근 앱에서 밀어 끄는 동작에는 따로 콜백이 없고 그 전에
   // 쓴 것에 기댄다. 에뮬레이터에서 확인한 것은 홈 경로뿐이다.
@@ -506,10 +574,14 @@ class _WebScreenState extends State<WebScreen> {
       onInactive: persistCookies,
       onHide: persistCookies,
     );
+    if (widget.pushReady) {
+      _pushOpened = FirebaseMessaging.onMessageOpenedApp.listen(_openPush);
+    }
   }
 
   @override
   void dispose() {
+    _pushOpened?.cancel();
     _lifecycle.dispose();
     super.dispose();
   }
@@ -793,7 +865,9 @@ class _WebScreenState extends State<WebScreen> {
                 child: Stack(
                   children: [
                     InAppWebView(
-                      initialUrlRequest: URLRequest(url: WebUri(webUrl)),
+                      initialUrlRequest: URLRequest(
+                        url: WebUri((widget.initialUrl ?? _base).toString()),
+                      ),
                       initialUserScripts: UnmodifiableListView([
                         UserScript(
                           source: dialogOrderScript,
@@ -827,7 +901,8 @@ class _WebScreenState extends State<WebScreen> {
                         javaScriptBridgeForMainFrameOnly: true,
                         // 두 손가락 확대를 막는다(noZoomViewportScript 와 함께). iOS 에서 false 로 두면 플러그인이 viewport
                         // 태그를 새로 붙여 viewport-fit 이 빠지므로 Android 에서만 끈다.
-                        supportZoom: defaultTargetPlatform != TargetPlatform.android,
+                        supportZoom:
+                            defaultTargetPlatform != TargetPlatform.android,
                       ),
                       pullToRefreshController: _refresh,
                       // 급여 PDF 「명세서 내보내기」(download 링크, attachment). 웹뷰는 파일을 받지 않으므로 앱이 웹뷰 쿠키를
@@ -858,6 +933,15 @@ class _WebScreenState extends State<WebScreen> {
                       onWebViewCreated: (controller) {
                         _controller = controller;
                         _bridge.attach(controller);
+                        final pending = _pendingPush;
+                        if (pending != null) {
+                          _pendingPush = null;
+                          controller.loadUrl(
+                            urlRequest: URLRequest(
+                              url: WebUri(pending.toString()),
+                            ),
+                          );
+                        }
                       },
                       // Android 전용: 웹이 navigator.geolocation 을 부르면 여기로 온다. 웹뷰는 자체 확인 창이 없어서
                       // OS 권한 창만 뜬다. 앱 안의 출퇴근 위치는 나중에 네이티브가 직접 잰다(계획 결정 8).

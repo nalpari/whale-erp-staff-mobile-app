@@ -106,7 +106,7 @@ flowchart LR
 | 4 | 푸시 (api 토큰 등록 협의 먼저) | api 협의 뒤 |
 | 5 | 스토어 준비물 → 내부 테스트(TestFlight · 내부 트랙) | 회사 계정 · 처리방침 뒤 |
 
-> [!note] 번들 ID 없이 먼저 시작 (2026-11-17, 2026-11-19 보류)
+> [!note] 번들 ID — **확정 `kr.co.whaleerp.staff`** (2026-12-23 창수). 아래는 확정 전 진행 방식 기록 (2026-11-17, 2026-11-19 보류)
 > 번들 ID(결정 2번)는 **외부에 등록하는 순간** 바꿀 수 없게 된다. 로컬에서는 언제든 바꿀 수 있어 1 · 2단계는 임시 ID 로 진행하고, **3단계 딥링크 전까지 확정**한다. 앱 저장소는 지금 `kr.co.whaleerp.staff` 를 로컬에서만 쓴다(외부 등록 없음).
 > - 바꿀 곳: iOS `PRODUCT_BUNDLE_IDENTIFIER`(`ios/Runner.xcodeproj/project.pbxproj`) · Android `applicationId`(`android/app/build.gradle.kts`). Android 는 `namespace` 를 따로 두어 코드 패키지 경로는 그대로 둔다
 > - 임시 ID 로 **하지 않을 것**: Apple App ID · 프로비저닝 프로필, Firebase 앱 등록, Play Console 업로드(한 번 올리면 패키지명 영구 고정), `assetlinks.json` · `apple-app-site-association` 배포
@@ -128,7 +128,7 @@ flowchart LR
 | #   | 정할 것                              | 추천                                                                      | 결정                                                            |
 | --- | --------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------- |
 | 1   | 저장소 이름 · 위치                       | `nalpari/whale-erp-staff-app`                                           | **결정** — `nalpari/whale-erp-staff-mobile-app` (2026-11-13 회의) |
-| 2   | **번들 ID / 패키지명** (스토어 등록 후 변경 불가) | `kr.co.<회사도메인>.whaleerp.staff` 형식                                       | **보류** (2026-11-19). **3단계 딥링크 전까지 확정** — 그전엔 임시 ID 로 로컬 진행 (2026-11-17). 앱 저장소는 지금 `kr.co.whaleerp.staff` 를 로컬에서만 쓴다 |
+| 2   | **번들 ID / 패키지명** (스토어 등록 후 변경 불가) | `kr.co.<회사도메인>.whaleerp.staff` 형식                                       | **확정** — `kr.co.whaleerp.staff` (2026-12-23 창수). `whaleerp.co.kr` 은 주식회사 인터플러그 소유(whois). 픽업 앱은 `kr.co.whaleerp.pickup` |
 | 3   | 스토어 표시 앱 이름                       | 짧게(예 「웨일ERP 직원」), 홈 화면 아이콘 아래 잘리지 않게                                    | **결정** — 「웨일ERP 직원」 (2026-11-13 회의)                           |
 | 4   | 최소 지원 OS                          | iOS 15+(위치 조작 감지 API 가 15부터), Android 8(API 26)+                        | **변경** — **iOS 15.4+** (2026-11-20, 바텀시트 `<dialog>` 가 Safari · WKWebView 15.4 부터 동작) · **Android 7(API 24)+** (2026-11-19). 처음 결정은 iOS 15+ · Android 8(API 26)+ (2026-11-13 회의). Android 위치 조작 감지는 API 31+ `Location.isMock()`, 그 아래는 `isFromMockProvider()` |
 | 5   | 기기 범위 · 화면 방향                     | 휴대전화 전용 · 세로 고정. iPad 지원하면 iPad 스크린샷 · 심사 대응 추가. 폴더블은 Android 에서 그대로 지원 | **결정** — 휴대전화 전용 · 세로 고정 (2026-11-13 회의)                      |
@@ -157,7 +157,7 @@ flowchart LR
 
 - [x] 껍데기 기술: **Flutter** (2026-11-19, 처음엔 Capacitor 2026-11-13)
 - [x] A 1 · 3 · 4 · 5 결정 (2026-11-13 회의, 4번은 2026-11-19 · 20 변경)
-- [ ] A 2 번들 ID — 보류 (2026-11-19). 3단계 딥링크 전까지 확정
+- [x] A 2 번들 ID — **확정** `kr.co.whaleerp.staff` (2026-12-23 창수)
 - [x] 웹뷰 감지 User-Agent `WhaleStaffApp/<앱 버전>` (2026-11-19)
 - [x] B 6~12 결정 (2026-11-13 회의, 8 · 10 은 바꿔서 구현 끝)
 - [ ] api 팀 협의: 푸시 토큰 등록 API(11) · 최소 앱 버전(12)
