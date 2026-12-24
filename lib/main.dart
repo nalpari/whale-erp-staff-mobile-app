@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'app_version.dart';
 import 'deep_link.dart';
 import 'file_download.dart';
 import 'location_reading.dart';
@@ -532,6 +533,99 @@ class _WebScreenState extends State<WebScreen> {
   );
   bool _failed = false;
   bool _loaded = false;
+  // 강제 업데이트(결정 12). 최소 버전보다 낮으면 화면 전체를 막는다(알림 · 링크로 연 화면도 이 아래에 깔린다).
+  bool _updateRequired = false;
+  // 안내할 최신 버전. 없으면 null. 첫 페이지가 뜬 뒤 하루 한 번 팝업으로 알린다.
+  String? _noticeVersion;
+  bool _noticeOpen = false;
+  bool _checkingVersion = false;
+  // 막는 화면에서 [업데이트]를 눌렀는데 스토어를 열지 못했는지
+  bool _storeFailed = false;
+  final _noticeLog = UpdateNoticeLog(getApplicationSupportDirectory);
+
+  /// 버전 기준을 읽어 막거나 안내한다. 켤 때는 읽지 못하면 막지 않고 연다. 이미 막힌 채 다시 앞으로 왔는데 읽지 못하면
+  /// 막은 상태를 유지한다(비행기 모드로 풀리지 않게).
+  Future<void> _checkVersion() async {
+    if (_checkingVersion) return;
+    _checkingVersion = true;
+    try {
+      final versions = await fetchAppVersions(_base, defaultTargetPlatform);
+      if (!mounted || versions == null) return;
+      final need = updateNeed(widget.version, versions);
+      final blocked = blockedAfterCheck(
+        blocked: _updateRequired,
+        current: widget.version,
+        versions: versions,
+      );
+      setState(() => _updateRequired = blocked);
+      _noticeVersion = need == UpdateNeed.notice ? versions.latest : null;
+      if (_updateRequired) {
+        // 안내 팝업이 떠 있으면 막는 화면을 가리므로 닫는다. 웹 입력칸의 키보드도 내린다.
+        if (_noticeOpen) Navigator.of(context).pop(false);
+        unawaited(_controller?.clearFocus());
+      } else {
+        unawaited(_showNotice());
+      }
+    } finally {
+      _checkingVersion = false;
+    }
+  }
+
+  Future<void> _showNotice() async {
+    final latest = _noticeVersion;
+    if (latest == null || !_loaded || _noticeOpen) return;
+    final now = DateTime.now();
+    if (!await _noticeLog.due(latest, now)) return;
+    // 기록을 읽는 사이 막혔거나, 다른 확인이 먼저 띄웠거나, 다시 확인해 안내할 버전이 바뀌었을 수 있다.
+    if (!mounted ||
+        _updateRequired ||
+        _noticeOpen ||
+        _noticeVersion != latest) {
+      return;
+    }
+    _noticeOpen = true;
+    unawaited(_noticeLog.record(latest, now));
+    final bool update;
+    try {
+      update = await showUpdateNotice(context);
+    } finally {
+      // 팝업을 띄우다 실패해도 다음 안내가 막히지 않게 늘 푼다.
+      _noticeOpen = false;
+    }
+    if (!update || await _openStore() || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text(storeFailedMessage), showCloseIcon: true),
+    );
+  }
+
+  /// 막는 화면의 [업데이트]. 스토어를 열지 못하면 막는 화면 안에 안내를 띄운다(스낵바는 막는 화면에 가린다).
+  Future<void> _updateFromBlock() async {
+    final opened = await _openStore();
+    if (mounted) setState(() => _storeFailed = !opened);
+  }
+
+  /// 스토어를 연다. 열었으면 참.
+  Future<bool> _openStore() async {
+    try {
+      final opened = await launchUrl(
+        storeUrl(defaultTargetPlatform),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!opened) throw StateError('스토어 주소를 열 앱이 없음');
+      return true;
+    } catch (e, s) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: e,
+          stack: s,
+          library: 'main',
+          context: ErrorDescription('스토어를 열지 못함'),
+        ),
+      );
+      return false;
+    }
+  }
+
   bool _splashGone = false;
   // 파일을 받는 중이면 또 누른 것은 무시한다(같은 파일을 두 번 받아 공유 시트가 겹치지 않게).
   bool _downloading = false;
@@ -603,7 +697,10 @@ class _WebScreenState extends State<WebScreen> {
     _lifecycle = AppLifecycleListener(
       onInactive: persistCookies,
       onHide: persistCookies,
+      // 뒤에 있다가 다시 앞으로 올 때. 권한 창처럼 잠깐 가려진 것(inactive)에는 불리지 않는다.
+      onShow: _checkVersion,
     );
+    unawaited(_checkVersion());
     if (widget.pushReady) {
       _pushOpened = FirebaseMessaging.onMessageOpenedApp.listen(_openPush);
     }
@@ -813,6 +910,7 @@ class _WebScreenState extends State<WebScreen> {
     final guide = _pendingGuide;
     _pendingGuide = null;
     if (guide != null) _showLocationGuide(guide);
+    unawaited(_showNotice());
   }
 
   // 직전 뒤로 가기에서 닫기 스크립트가 시간을 넘긴 때. 웹뷰가 멈춰 매번 넘기면 뒤로 가기가 먹통이 되므로,
@@ -866,6 +964,8 @@ class _WebScreenState extends State<WebScreen> {
   }
 
   Future<void> _back() async {
+    // 막힌 화면에서 뒤로 가기는 보이지 않는 웹을 움직이지 않고 앱을 나간다.
+    if (_updateRequired) return SystemNavigator.pop();
     final controller = _controller;
     final page = _page;
     if (controller != null && await _closeWebDialog(controller)) return;
@@ -884,7 +984,23 @@ class _WebScreenState extends State<WebScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      _buildApp(context),
+      // 맨 위에 얹어 스플래시 · 스낵바까지 모두 덮는다.
+      if (_updateRequired)
+        AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle.dark,
+          child: UpdateRequiredView(
+            onUpdate: _updateFromBlock,
+            storeFailed: _storeFailed,
+          ),
+        ),
+    ],
+  );
+
+  Widget _buildApp(BuildContext context) {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
