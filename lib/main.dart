@@ -539,6 +539,8 @@ class _WebScreenState extends State<WebScreen> {
   String? _noticeVersion;
   bool _noticeOpen = false;
   bool _checkingVersion = false;
+  // 막는 화면에서 [업데이트]를 눌렀는데 스토어를 열지 못했는지
+  bool _storeFailed = false;
   final _noticeLog = UpdateNoticeLog(getApplicationSupportDirectory);
 
   /// 버전 기준을 읽어 막거나 안내한다. 켤 때는 읽지 못하면 막지 않고 연다. 이미 막힌 채 다시 앞으로 왔는데 읽지 못하면
@@ -550,7 +552,12 @@ class _WebScreenState extends State<WebScreen> {
       final versions = await fetchAppVersions(_base, defaultTargetPlatform);
       if (!mounted || versions == null) return;
       final need = updateNeed(widget.version, versions);
-      setState(() => _updateRequired = need == UpdateNeed.required);
+      final blocked = blockedAfterCheck(
+        blocked: _updateRequired,
+        current: widget.version,
+        versions: versions,
+      );
+      setState(() => _updateRequired = blocked);
       _noticeVersion = need == UpdateNeed.notice ? versions.latest : null;
       if (_updateRequired) {
         // 안내 팝업이 떠 있으면 막는 화면을 가리므로 닫는다. 웹 입력칸의 키보드도 내린다.
@@ -573,18 +580,34 @@ class _WebScreenState extends State<WebScreen> {
     if (!mounted || _updateRequired || _noticeOpen) return;
     _noticeOpen = true;
     unawaited(_noticeLog.record(latest, now));
-    final update = await showUpdateNotice(context);
-    _noticeOpen = false;
-    if (update) await _openStore();
+    final bool update;
+    try {
+      update = await showUpdateNotice(context);
+    } finally {
+      // 팝업을 띄우다 실패해도 다음 안내가 막히지 않게 늘 푼다.
+      _noticeOpen = false;
+    }
+    if (!update || await _openStore() || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text(storeFailedMessage), showCloseIcon: true),
+    );
   }
 
-  Future<void> _openStore() async {
+  /// 막는 화면의 [업데이트]. 스토어를 열지 못하면 막는 화면 안에 안내를 띄운다(스낵바는 막는 화면에 가린다).
+  Future<void> _updateFromBlock() async {
+    final opened = await _openStore();
+    if (mounted) setState(() => _storeFailed = !opened);
+  }
+
+  /// 스토어를 연다. 열었으면 참.
+  Future<bool> _openStore() async {
     try {
       final opened = await launchUrl(
         storeUrl(defaultTargetPlatform),
         mode: LaunchMode.externalApplication,
       );
       if (!opened) throw StateError('스토어 주소를 열 앱이 없음');
+      return true;
     } catch (e, s) {
       FlutterError.reportError(
         FlutterErrorDetails(
@@ -594,6 +617,7 @@ class _WebScreenState extends State<WebScreen> {
           context: ErrorDescription('스토어를 열지 못함'),
         ),
       );
+      return false;
     }
   }
 
@@ -963,7 +987,10 @@ class _WebScreenState extends State<WebScreen> {
       if (_updateRequired)
         AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle.dark,
-          child: UpdateRequiredView(onUpdate: _openStore),
+          child: UpdateRequiredView(
+            onUpdate: _updateFromBlock,
+            storeFailed: _storeFailed,
+          ),
         ),
     ],
   );

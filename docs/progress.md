@@ -177,3 +177,4 @@
 - 2026-12-23 · `c149325` · PR #11 재영 리뷰 반영. 「연결할 수 없습니다」 화면이 뜬 채 알림을 누르면 오류 화면을 걷고 그 화면을 연다. 브리지 문서(`requestPushPermission` Android 13+ 재요청, `pushToken` 옛 웹뷰 `failed`)와 CLAUDE.md 수신 확인 기록을 맞춤
 - 2026-12-24 · `de0f944` · 딥링크 앱 쪽 추가(3단계 · 결정 7). `/invite` · `/password-reset/link` · `/affiliations`를 앱으로 연다(`lib/deep_link.dart`, Android App Links, iOS Associated Domains). 웹 확인 파일은 웹 브랜치 `absol`. 결정 16(서명 키 보관) 반영
 - 2026-12-24 · `5ea2da6` · 강제 업데이트 앱 쪽 추가(결정 12 세부 확정). `lib/app_version.dart`가 웹 `/app-version.json`으로 버전을 비교해 막는 화면 · 안내 팝업을 띄운다. 웹 전달 경로와 api 표 · 경로는 두 저장소 브랜치 `umbreon`
+- 2026-12-24 · `aecdad9` · PR 전 코드리뷰 반영. 막는 화면에서 [업데이트]를 눌렀는데 스토어를 열지 못하면 화면 안에 「Play 스토어나 App Store에서 「웨일ERP 직원」을 검색해 업데이트해 주세요」 안내를 띄운다(안내 팝업 뒤에는 스낵바). 막을지 정하는 판단을 `blockedAfterCheck`(읽지 못하면 지금 상태 유지)로 빼 테스트하고, 하루 한 번 기록이 앱을 다시 켜도 남는지 테스트를 더함(전체 147개). 안내 팝업을 띄우다 실패해도 다음 안내가 막히지 않게 함. 막힘은 앱이 켜져 있는 동안만 유지되고 다시 켜면 확인 결과대로 정한다(11/13 「응답 없으면 열기」)

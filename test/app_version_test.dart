@@ -138,6 +138,15 @@ void main() {
       expect(await log.due('1.1.0', DateTime(2026, 12, 25)), isTrue);
     });
 
+    test('기록은 앱을 다시 켜도(새 UpdateNoticeLog) 남아 같은 날 같은 버전은 다시 띄우지 않는다', () async {
+      final today = DateTime(2026, 12, 24, 9);
+      await UpdateNoticeLog(() async => directory).record('1.1.0', today);
+      final restarted = UpdateNoticeLog(() async => directory);
+      expect(await restarted.due('1.1.0', DateTime(2026, 12, 24, 23)), isFalse);
+      expect(await restarted.due('1.1.0', DateTime(2026, 12, 25)), isTrue);
+      expect(await restarted.due('1.2.0', today), isTrue);
+    });
+
     test('저장소를 못 써도 던지지 않고, 앱을 켠 동안은 한 번만 띄운다', () async {
       final reported = <FlutterErrorDetails>[];
       final original = FlutterError.onError;
@@ -217,6 +226,38 @@ void main() {
     await tester.tap(find.text('업데이트'));
     await tester.pumpAndSettle();
     expect(result, isTrue);
+  });
+
+  group('blockedAfterCheck', () {
+    const versions = (min: '1.2.0', latest: '1.3.0');
+    test('읽지 못하면 지금 상태를 그대로 둔다 — 켤 때는 열고, 이미 막혔으면 막은 채로', () {
+      expect(
+        blockedAfterCheck(blocked: false, current: '1.0.0', versions: null),
+        isFalse,
+      );
+      expect(
+        blockedAfterCheck(blocked: true, current: '1.0.0', versions: null),
+        isTrue,
+      );
+    });
+    test('읽으면 최소 버전으로 다시 정한다 — 최소를 내리면 풀린다', () {
+      expect(
+        blockedAfterCheck(blocked: false, current: '1.0.0', versions: versions),
+        isTrue,
+      );
+      expect(
+        blockedAfterCheck(
+          blocked: true,
+          current: '1.0.0',
+          versions: (min: '1.0.0', latest: '1.3.0'),
+        ),
+        isFalse,
+      );
+      expect(
+        blockedAfterCheck(blocked: true, current: '1.2.0', versions: versions),
+        isFalse,
+      );
+    });
   });
 }
 

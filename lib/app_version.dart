@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
-/// 강제 업데이트(계획 5단계 · 결정 12, 2026-12-24 재영 확정). 앱이 켜질 때와 다시 앞으로 올 때 웹의 `/app-version.json` 을
+/// 강제 업데이트(계획 결정 12, 2026-12-24 재영 확정). 앱이 켜질 때와 다시 앞으로 올 때 웹의 `/app-version.json` 을
 /// 읽는다. 앱이 아는 주소는 웹 하나라 웹이 api 의 값을 그대로 전달한다.
 /// 읽지 못하면 막지 않는다 — 서버 장애로 직원이 출퇴근을 못 하면 안 되기 때문이다.
 
@@ -28,6 +28,16 @@ bool _isLower(List<int> a, List<int> b) {
   }
   return false;
 }
+
+/// 버전 확인 뒤 막을지. 읽지 못했으면([versions] 가 null) 지금 상태를 그대로 둔다 — 켤 때는 막지 않고 열고,
+/// 이미 막힌 채 다시 앞으로 왔을 때는 막은 채로 둔다(비행기 모드로 풀리지 않게).
+bool blockedAfterCheck({
+  required bool blocked,
+  required String current,
+  required AppVersions? versions,
+}) => versions == null
+    ? blocked
+    : updateNeed(current, versions) == UpdateNeed.required;
 
 /// 앱 버전 [current](예: `1.0.0`, 빌드 번호 제외)에 무엇이 필요한지. 하나라도 읽을 수 없는 값이면 막지 않는다.
 UpdateNeed updateNeed(String current, AppVersions versions) {
@@ -146,9 +156,16 @@ Future<bool> showUpdateNotice(BuildContext context) async =>
 
 /// 최소 버전보다 낮은 앱을 막는 화면. 닫는 방법이 없다. 아래 화면은 눌리지도, 화면 읽기로 읽히지도 않는다.
 class UpdateRequiredView extends StatelessWidget {
-  const UpdateRequiredView({super.key, required this.onUpdate});
+  const UpdateRequiredView({
+    super.key,
+    required this.onUpdate,
+    this.storeFailed = false,
+  });
 
   final VoidCallback onUpdate;
+
+  /// [업데이트]를 눌렀는데 스토어를 열지 못했으면 참 — 막는 화면에는 닫을 길이 없어 화면 안에 직접 찾는 방법을 알린다.
+  final bool storeFailed;
 
   @override
   Widget build(BuildContext context) => BlockSemantics(
@@ -181,6 +198,14 @@ class UpdateRequiredView extends StatelessWidget {
                   onPressed: onUpdate,
                   child: const Text('업데이트'),
                 ),
+                if (storeFailed) ...[
+                  const SizedBox(height: 16),
+                  const Text(
+                    storeFailedMessage,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 14, height: 1.5),
+                  ),
+                ],
               ],
             ),
           ),
@@ -189,6 +214,10 @@ class UpdateRequiredView extends StatelessWidget {
     ),
   );
 }
+
+/// 스토어를 열지 못했을 때의 안내 — 막는 화면 · 안내 팝업 뒤 스낵바에 같은 문구를 쓴다.
+const storeFailedMessage =
+    '스토어를 열지 못했습니다.\nPlay 스토어나 App Store에서 「웨일ERP 직원」을 검색해 업데이트해 주세요.';
 
 void _report(Object e, StackTrace s, String context) =>
     FlutterError.reportError(
