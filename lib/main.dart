@@ -4,6 +4,7 @@ import 'dart:collection';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:app_links/app_links.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:geolocator/geolocator.dart';
@@ -12,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'deep_link.dart';
 import 'file_download.dart';
 import 'location_reading.dart';
 import 'native_bridge.dart';
@@ -19,6 +21,7 @@ import 'push.dart';
 
 // TODO: 운영 주소는 https://staff.whaleerp.co.kr 이다. 도메인이 열리면(2026-11-19 현재 DNS 미등록) 기본값을 운영으로 바꾼다.
 // 그 전까지 기본값은 dev 이고, 다른 주소는 --dart-define=WEB_URL=... 로 넘긴다.
+// 기본값을 바꾸면 딥링크 도메인(AndroidManifest.xml · Runner.entitlements)도 같이 바꾼다(test/deep_link_test.dart 가 검사).
 const webUrl = String.fromEnvironment(
   'WEB_URL',
   defaultValue: 'https://staff-dev.whaleerp.co.kr',
@@ -382,6 +385,8 @@ Future<void> main() async {
   final pushReady = await initPush();
   final initialPush = pushReady ? await readInitialPush() : null;
   if (pushReady) logPushTokenInDebug();
+  final initialLink = await readInitialLink();
+  final base = Uri.parse(webUrl);
   runApp(
     MaterialApp(
       title: '웨일ERP 직원',
@@ -389,9 +394,10 @@ Future<void> main() async {
       home: WebScreen(
         version: version,
         pushReady: pushReady,
-        initialUrl: initialPush == null
-            ? null
-            : pushTarget(initialPush.data, Uri.parse(webUrl)),
+        initialLink: initialLink,
+        initialUrl:
+            (initialLink == null ? null : deepLinkTarget(initialLink, base)) ??
+            (initialPush == null ? null : pushTarget(initialPush.data, base)),
       ),
     ),
   );
@@ -403,6 +409,7 @@ class WebScreen extends StatefulWidget {
     required this.version,
     this.pushReady = false,
     this.initialUrl,
+    this.initialLink,
   });
 
   /// 앱 버전. User-Agent 접미사와 브리지 `appInfo` 에 쓴다.
@@ -411,8 +418,11 @@ class WebScreen extends StatefulWidget {
   /// Firebase 가 붙었는지. 아니면 푸시 브리지 기능은 `failed` 로 답하고 알림 누름도 듣지 않는다.
   final bool pushReady;
 
-  /// 첫 페이지. 알림을 눌러 앱을 열었으면 그 화면, 아니면 null(웹 주소).
+  /// 첫 페이지. 링크나 알림을 눌러 앱을 열었으면 그 화면, 아니면 null(웹 주소).
   final Uri? initialUrl;
+
+  /// 앱을 연 링크. 링크 스트림이 같은 것을 한 번 더 주므로 그것을 거르는 데 쓴다.
+  final Uri? initialLink;
 
   @override
   State<WebScreen> createState() => _WebScreenState();
@@ -457,8 +467,11 @@ class _WebScreenState extends State<WebScreen> {
   );
   // 앱이 뒤에 있을 때 온 알림을 눌러 앱으로 돌아오면 그 화면을 연다.
   StreamSubscription<RemoteMessage>? _pushOpened;
-  // 웹뷰가 생기기 전에 누른 알림의 목적지 — 웹뷰가 생기면(onWebViewCreated) 연다(PR #11 pr-agent 리뷰).
-  Uri? _pendingPush;
+  // 앱이 떠 있을 때 누른 딥링크(알림톡 · 메일).
+  StreamSubscription<Uri>? _linkOpened;
+  late Uri? _handledLink = widget.initialLink;
+  // 웹뷰가 생기기 전에 누른 알림 · 링크의 목적지 — 웹뷰가 생기면(onWebViewCreated) 연다(PR #11 pr-agent 리뷰).
+  Uri? _pendingTarget;
 
   // 오래 남는 값(기기 식별자 · 푸시 토큰)을 넘겨도 되는지: Android 는 웹뷰가 문서 시작 스크립트를 지원해 브리지를 맨 위 화면에
   // 네이티브로 한정할 때만. iOS 는 늘 된다.
@@ -480,16 +493,33 @@ class _WebScreenState extends State<WebScreen> {
 
   void _openPush(RemoteMessage message) {
     final target = pushTarget(message.data, _base);
-    if (target == null) return;
+    if (target != null) unawaited(_openTarget(target));
+  }
+
+  void _openLink(Uri link) {
+    // 첫 페이지로 이미 연 링크가 스트림으로 한 번 더 온다. 한 번만 거른다(나중에 같은 링크를 또 누르면 연다).
+    final handled = _handledLink;
+    _handledLink = null;
+    if (link == handled) return;
+    final target = deepLinkTarget(link, _base);
+    if (target != null) unawaited(_openTarget(target));
+  }
+
+  Future<void> _openTarget(Uri target) async {
     final controller = _controller;
     if (controller == null) {
-      _pendingPush = target;
+      _pendingTarget = target;
       return;
     }
+    final current = await controller.getUrl();
+    if (!mounted) return;
+    final url = reloadingTarget(target, current, DateTime.now());
     // 「연결할 수 없습니다」 화면이 떠 있으면 걷는다 — 안 걷으면 페이지는 열려도 오류 화면이 계속 덮는다(PR #11 재영 리뷰).
     // 다시 실패하면 onReceivedError 가 또 켠다.
     if (_failed) setState(() => _failed = false);
-    controller.loadUrl(urlRequest: URLRequest(url: WebUri(target.toString())));
+    await controller.loadUrl(
+      urlRequest: URLRequest(url: WebUri(url.toString())),
+    );
   }
 
   // 앱이 화면에서 사라질 때(홈으로 · 다른 앱으로) 쿠키를 디스크에 쓴다. 최근 앱 화면으로 갈 때도 보통 불리지만, 런처가
@@ -577,11 +607,16 @@ class _WebScreenState extends State<WebScreen> {
     if (widget.pushReady) {
       _pushOpened = FirebaseMessaging.onMessageOpenedApp.listen(_openPush);
     }
+    _linkOpened = AppLinks().uriLinkStream.listen(
+      _openLink,
+      onError: reportDeepLinkError,
+    );
   }
 
   @override
   void dispose() {
     _pushOpened?.cancel();
+    _linkOpened?.cancel();
     _lifecycle.dispose();
     super.dispose();
   }
@@ -933,9 +968,9 @@ class _WebScreenState extends State<WebScreen> {
                       onWebViewCreated: (controller) {
                         _controller = controller;
                         _bridge.attach(controller);
-                        final pending = _pendingPush;
+                        final pending = _pendingTarget;
                         if (pending != null) {
-                          _pendingPush = null;
+                          _pendingTarget = null;
                           controller.loadUrl(
                             urlRequest: URLRequest(
                               url: WebUri(pending.toString()),
